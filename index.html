@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Heart Disease Prediction – ONNX UI</title>
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f3f4f6;
+      color: #111827;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 900px;
+      background: #ffffff;
+      margin: 24px;
+      padding: 24px;
+      border-radius: 16px;
+      box-shadow: 0 10px 35px rgba(15, 23, 42, 0.12);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+    p.subtitle {
+      text-align: center;
+      color: #6b7280;
+      margin-top: 4px;
+      margin-bottom: 20px;
+    }
+    form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px 24px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #374151;
+    }
+    input[type="number"],
+    select {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      background-color: #f9fafb;
+    }
+    input[type="number"]:focus,
+    select:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.2);
+      background-color: #ffffff;
+    }
+    .actions {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: center;
+      margin-top: 12px;
+    }
+    button {
+      padding: 10px 20px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      font-size: 0.95rem;
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 10px 20px rgba(37, 99, 235, 0.25);
+      transition: transform 0.1s ease, box-shadow 0.1s ease, opacity 0.1s;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 16px 30px rgba(37, 99, 235, 0.35);
+    }
+    button span.spinner {
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      border-top-color: #ffffff;
+      width: 14px;
+      height: 14px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .status {
+      margin-top: 18px;
+      font-size: 0.9rem;
+      color: #6b7280;
+      text-align: center;
+    }
+    .result-card {
+      margin-top: 18px;
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+    }
+    .result-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .result-badge {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .badge-low {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #22c55e;
+    }
+    .badge-high {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #f97373;
+    }
+    .prob-list {
+      margin: 6px 0 0;
+      padding-left: 16px;
+      font-size: 0.9rem;
+    }
+    .footer-note {
+      margin-top: 12px;
+      font-size: 0.75rem;
+      color: #9ca3af;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Heart Disease Predictor (ONNX)</h1>
+    <p class="subtitle">
+      Fill in the patient's information and the model will estimate the probability of heart disease.
+    </p>
+
+    <form id="heart-form">
+      <!-- Age -->
+      <div class="field">
+        <label for="age">Age (years)</label>
+        <input id="age" name="age" type="number" min="1" max="120" step="1" required />
+      </div>
+
+      <!-- Sex -->
+      <div class="field">
+        <label for="sex">Sex</label>
+        <select id="sex" name="sex" required>
+          <option value="M" selected>Male</option>
+          <option value="F">Female</option>
+        </select>
+      </div>
+
+      <!-- Chest Pain Type -->
+      <div class="field">
+        <label for="cpt">Chest Pain Type</label>
+        <select id="cpt" name="cpt" required>
+          <option value="ATA">Typical Angina (ATA)</option>
+          <option value="NAP">Non-Anginal Pain (NAP)</option>
+          <option value="TA">Asymptomatic (TA)</option>
+          <option value="ASY" selected>Silent / ASY</option>
+        </select>
+      </div>
+
+      <!-- RestingBP -->
+      <div class="field">
+        <label for="restingbp">Resting BP (mm Hg)</label>
+        <input id="restingbp" name="restingbp" type="number" step="1" required />
+      </div>
+
+      <!-- Cholesterol -->
+      <div class="field">
+        <label for="cholesterol">Cholesterol (mg/dl)</label>
+        <input id="cholesterol" name="cholesterol" type="number" step="1" required />
+      </div>
+
+      <!-- FastingBS -->
+      <div class="field">
+        <label for="fastingbs">Fasting Blood Sugar &gt; 120 mg/dl?</label>
+        <select id="fastingbs" name="fastingbs" required>
+          <option value="0" selected>No (0)</option>
+          <option value="1">Yes (1)</option>
+        </select>
+      </div>
+
+      <!-- RestingECG -->
+      <div class="field">
+        <label for="restingecg">Resting ECG</label>
+        <select id="restingecg" name="restingecg" required>
+          <option value="Normal" selected>Normal</option>
+          <option value="ST">ST-T Wave Abnormality</option>
+          <option value="LVH">LVH</option>
+        </select>
+      </div>
+
+      <!-- MaxHR -->
+      <div class="field">
+        <label for="maxhr">Max Heart Rate (MaxHR)</label>
+        <input id="maxhr" name="maxhr" type="number" step="1" required />
+      </div>
+
+      <!-- ExerciseAngina -->
+      <div class="field">
+        <label for="exerciseangina">Exercise-Induced Angina</label>
+        <select id="exerciseangina" name="exerciseangina" required>
+          <option value="N" selected>No</option>
+          <option value="Y">Yes</option>
+        </select>
+      </div>
+
+      <!-- Oldpeak -->
+      <div class="field">
+        <label for="oldpeak">ST Depression (Oldpeak)</label>
+        <input id="oldpeak" name="oldpeak" type="number" step="0.1" required />
+      </div>
+
+      <!-- ST_Slope -->
+      <div class="field">
+        <label for="stslope">ST Slope</label>
+        <select id="stslope" name="stslope" required>
+          <option value="Up" selected>Up</option>
+          <option value="Flat">Flat</option>
+          <option value="Down">Down</option>
+        </select>
+      </div>
+
+      <div class="actions">
+        <button id="predict-btn" type="submit" disabled>
+          <span id="btn-icon" class="spinner"></span>
+          <span id="btn-text">Loading model...</span>
+        </button>
+      </div>
+    </form>
+
+    <div id="status" class="status"></div>
+
+    <div id="result" class="result-card" style="display:none;">
+      <div class="result-title">Prediction Result</div>
+      <div id="result-text"></div>
+      <ul class="prob-list">
+        <li id="prob-no"></li>
+        <li id="prob-yes"></li>
+      </ul>
+      <div id="risk-badge" class="result-badge"></div>
+    </div>
+
+    <div class="footer-note">
+      This is a demo UI using a Logistic Regression ONNX model trained on the Heart Disease dataset.
+      Not for clinical use.
+    </div>
+  </div>
+
+  <script>
+    // === CONSTANTS: feature names, scaler means & scales ===
+    // Must match the training pipeline:
+    // X = pd.get_dummies(X, drop_first=True) then StandardScaler()
+    const featureNames = [
+      'Age',
+      'RestingBP',
+      'Cholesterol',
+      'FastingBS',
+      'MaxHR',
+      'Oldpeak',
+      'Sex_M',
+      'ChestPainType_ATA',
+      'ChestPainType_NAP',
+      'ChestPainType_TA',
+      'RestingECG_Normal',
+      'RestingECG_ST',
+      'ExerciseAngina_Y',
+      'ST_Slope_Flat',
+      'ST_Slope_Up'
+    ];
+
+    // From StandardScaler().mean_
+    const means = [
+      53.8487738,
+      132.874659,
+      203.22752,
+      0.228882834,
+      136.377384,
+      0.865122616,
+      0.788828338,
+      0.185286104,
+      0.211171662,
+      0.0544959128,
+      0.608991826,
+      0.192098093,
+      0.408719346,
+      0.509536785,
+      0.426430518
+    ];
+
+    // From StandardScaler().scale_
+    const scales = [
+      9.43414099,
+      18.06800915,
+      108.32819874,
+      0.42011365,
+      25.81469452,
+      1.05624337,
+      0.40813992,
+      0.38852949,
+      0.40813992,
+      0.22699363,
+      0.48797621,
+      0.39394976,
+      0.49159724,
+      0.49990904,
+      0.49455791
+    ];
+
+    let session = null;
+
+    const statusEl = document.getElementById('status');
+    const resultCard = document.getElementById('result');
+    const resultText = document.getElementById('result-text');
+    const probNo = document.getElementById('prob-no');
+    const probYes = document.getElementById('prob-yes');
+    const riskBadge = document.getElementById('risk-badge');
+    const predictBtn = document.getElementById('predict-btn');
+    const btnText = document.getElementById('btn-text');
+    const btnIcon = document.getElementById('btn-icon');
+
+    function setButtonState(loading, text) {
+      if (loading) {
+        predictBtn.disabled = true;
+        btnIcon.classList.add('spinner');
+        btnIcon.style.display = 'inline-block';
+      } else {
+        predictBtn.disabled = false;
+        btnIcon.classList.remove('spinner');
+        btnIcon.style.display = 'none';
+      }
+      btnText.textContent = text;
+    }
+
+    function softmax(logits) {
+      const maxLogit = Math.max(...logits);
+      const exps = logits.map(v => Math.exp(v - maxLogit));
+      const sum = exps.reduce((a, b) => a + b, 0);
+      return exps.map(v => v / sum);
+    }
+
+    // Map raw form inputs to feature vector (scaled)
+    function buildInputVector() {
+      const age = parseFloat(document.getElementById('age').value);
+      const sex = document.getElementById('sex').value; // 'M' or 'F'
+      const cpt = document.getElementById('cpt').value; // 'ATA','NAP','TA','ASY'
+      const restingbp = parseFloat(document.getElementById('restingbp').value);
+      const cholesterol = parseFloat(document.getElementById('cholesterol').value);
+      const fastingbs = parseInt(document.getElementById('fastingbs').value, 10); // 0 or 1
+      const restingecg = document.getElementById('restingecg').value; // 'Normal','ST','LVH'
+      const maxhr = parseFloat(document.getElementById('maxhr').value);
+      const exerciseangina = document.getElementById('exerciseangina').value; // 'Y','N'
+      const oldpeak = parseFloat(document.getElementById('oldpeak').value);
+      const stslope = document.getElementById('stslope').value; // 'Up','Flat','Down'
+
+      const raw = {};
+
+      // Continuous / directly stored features
+      raw['Age'] = age;
+      raw['RestingBP'] = restingbp;
+      raw['Cholesterol'] = cholesterol;
+      raw['FastingBS'] = fastingbs;
+      raw['MaxHR'] = maxhr;
+      raw['Oldpeak'] = oldpeak;
+
+      // Categorical -> one-hot (with drop_first base category)
+      // Sex: base is 'F' => Sex_M = 1 if 'M', else 0
+      raw['Sex_M'] = (sex === 'M') ? 1.0 : 0.0;
+
+      // ChestPainType: categories: ATA, NAP, TA, ASY (base = ASY => all zeros)
+      raw['ChestPainType_ATA'] = (cpt === 'ATA') ? 1.0 : 0.0;
+      raw['ChestPainType_NAP'] = (cpt === 'NAP') ? 1.0 : 0.0;
+      raw['ChestPainType_TA']  = (cpt === 'TA')  ? 1.0 : 0.0;
+
+      // RestingECG: Normal, ST, LVH (base=LVH)
+      raw['RestingECG_Normal'] = (restingecg === 'Normal') ? 1.0 : 0.0;
+      raw['RestingECG_ST']     = (restingecg === 'ST')     ? 1.0 : 0.0;
+
+      // ExerciseAngina: N/Y (base=N)
+      raw['ExerciseAngina_Y'] = (exerciseangina === 'Y') ? 1.0 : 0.0;
+
+      // ST_Slope: Up, Flat, Down (base=Down)
+      raw['ST_Slope_Flat'] = (stslope === 'Flat') ? 1.0 : 0.0;
+      raw['ST_Slope_Up']   = (stslope === 'Up')   ? 1.0 : 0.0;
+
+      // Create scaled vector in the correct order
+      const inputArr = new Float32Array(featureNames.length);
+
+      featureNames.forEach((name, i) => {
+        const value = raw[name] ?? 0.0; // default 0 if missing
+        const scaled = (value - means[i]) / scales[i];
+        inputArr[i] = scaled;
+      });
+
+      return inputArr;
+    }
+
+    async function initSession() {
+      try {
+        statusEl.textContent = "Loading ONNX model...";
+        // The ONNX file must be in the same folder as this HTML
+        session = await ort.InferenceSession.create('best_heart_model_LogisticNet.onnx');
+        statusEl.textContent = "Model loaded. Ready to predict.";
+        setButtonState(false, "Predict Heart Disease");
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Error loading ONNX model. Check console and file path.";
+        setButtonState(true, "Error");
+      }
+    }
+
+    document.getElementById('heart-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!session) {
+        statusEl.textContent = "Model not loaded yet.";
+        return;
+      }
+
+      try {
+        setButtonState(true, "Predicting...");
+        statusEl.textContent = "Running inference...";
+
+        const inputVec = buildInputVector();
+        const tensor = new ort.Tensor('float32', inputVec, [1, featureNames.length]);
+
+        const feeds = { input: tensor };
+        const output = await session.run(feeds);
+        const logits = Array.from(output.logits.data);
+        const probs = softmax(logits);
+
+        const probNoDisease = probs[0];
+        const probDisease = probs[1];
+
+        // Display results
+        resultCard.style.display = 'block';
+        resultText.textContent = probDisease >= 0.5
+          ? "Predicted: Heart Disease (class 1)"
+          : "Predicted: No Heart Disease (class 0)";
+
+        probNo.textContent = `P(No Heart Disease) = ${(probNoDisease * 100).toFixed(2)}%`;
+        probYes.textContent = `P(Heart Disease) = ${(probDisease * 100).toFixed(2)}%`;
+
+        if (probDisease >= 0.5) {
+          riskBadge.textContent = "Higher Risk";
+          riskBadge.className = "result-badge badge-high";
+        } else {
+          riskBadge.textContent = "Lower Risk";
+          riskBadge.className = "result-badge badge-low";
+        }
+
+        statusEl.textContent = "Prediction complete.";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "Error during inference. See console for details.";
+      } finally {
+        setButtonState(false, "Predict Heart Disease");
+      }
+    });
+
+    // Initialize on page load
+    window.addEventListener('DOMContentLoaded', initSession);
+  </script>
+</body>
+</html>
